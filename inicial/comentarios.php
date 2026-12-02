@@ -1,0 +1,15 @@
+<?php
+require __DIR__ . '/lib.php';
+// ❌ E2/E4: XSS almacenado, sin validación y sin token CSRF
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['usuario_id'])) {
+    $texto = $_POST['texto'] ?? '';
+    pdo()->exec("INSERT INTO comentarios (usuario_id, texto) VALUES ({$_SESSION['usuario_id']}, '$texto')");
+}
+$lista = pdo()->query('SELECT c.texto, u.email FROM comentarios c JOIN usuarios u ON u.id = c.usuario_id ORDER BY c.id DESC')->fetchAll();
+?>
+<!doctype html><meta charset="utf-8"><title>Comentarios</title>
+<h1>Comentarios</h1>
+<form method="post"><textarea name="texto"></textarea><button>Publicar</button></form>
+<?php foreach ($lista as $c): ?>
+  <article><strong><?= $c['email'] ?></strong>: <?= $c['texto'] ?></article>
+<?php endforeach; ?>

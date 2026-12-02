@@ -1,0 +1,2 @@
+# Apache (XAMPP): nadie puede pedir estos ficheros por URL; solo los lee PHP.
+Require all denied
