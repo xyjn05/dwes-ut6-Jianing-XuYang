@@ -1,0 +1,4 @@
+# Apache (XAMPP): los ficheros ocultos (.env…) nunca se sirven por URL
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
