@@ -170,3 +170,36 @@ El atacante solo necesita que la víctima abra un enlace manipulado (correo, cha
 | `?q=ratón` | Ratón · 12 € |
 
 **Commit:** `E2b-XSS reflejado en el mensaje del buscador`
+
+## E3-Valida en el servidor con listas blancas
+
+### Ataque (en inicial/)
+
+    curl.exe -X POST -d email=yo@x.es -d clave=12345678 -d rol=admin http://localhost/ut6/inicial/registro.php
+
+- Resultado: «Usuario creado». En la tabla `usuarios` aparece `yo@x.es` con rol `admin`.
+- El desplegable solo es una ayuda para el usuario honrado: todo lo que llega del navegador se puede cambiar (curl, F12). La validación real se hace en el servidor.
+- Repetir el mismo email: error `SQLSTATE[23000] ... 1062 Duplicate entry 'yo@x.es'` con la ruta interna del servidor. Un usuario nunca debe ver esto.
+
+### Corrección (solucion/registro.php)
+
+- Lista blanca de roles: `const ROLES_PERMITIDOS = ['alumno', 'profesor']` con `in_array(..., true)`.
+- Email validado con `filter_var(FILTER_VALIDATE_EMAIL)` y máximo 255 caracteres.
+- Clave de al menos 12 caracteres (`mb_strlen`).
+- Si hay errores: `http_response_code(422)` y un mensaje por campo, escapado con `e()`.
+- Email duplicado: se captura `PDOException` con código `23000` (índice UNIQUE) y se muestra «Ese email ya está registrado.».
+- Se sigue usando `md5` provisionalmente; en E7 pasará a `password_hash` con Argon2id.
+
+### Por qué ya no funciona
+
+La validación se hace en el servidor y solo acepta lo declarado en la lista blanca. Aunque el atacante cambie el HTML o use curl, `rol=admin` no está en la lista y se rechaza con 422. El índice UNIQUE de la base de datos es la segunda capa de validación.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| curl con `rol=admin`, clave de 8 caracteres | 422 · «La clave debe tener al menos 12 caracteres.» y «Rol no permitido.»; no se crea el usuario |
+| Alta válida (`nuevo@x.es`, `Clave-larga-2026`, `alumno`) | 200 · «Usuario creado» |
+| Mismo email por segunda vez | 422 · «Ese email ya está registrado.», sin traza |
+
+**Commit:** `E3-Valida en el servidor con listas blancas`
