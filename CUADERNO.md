@@ -203,3 +203,34 @@ La validación se hace en el servidor y solo acepta lo declarado en la lista bla
 | Mismo email por segunda vez | 422 · «Ese email ya está registrado.», sin traza |
 
 **Commit:** `E3-Valida en el servidor con listas blancas`
+
+## E3b-Validar el alta de productos en el servidor
+
+### Ataque (en inicial/)
+
+    curl.exe -X POST -d nombre= -d precio=-5 -d stock=99999 http://localhost/ut6/inicial/alta_producto.php
+
+- Resultado: «Producto creado». En la tabla `productos` aparece nombre vacío, precio_cent -500, stock 99999.
+- `required`, `min` y `max` del HTML son solo comodidad: con curl se saltan. El servidor no validaba nada.
+
+### Corrección (solucion/alta_producto.php)
+
+- Nombre: de 1 a 60 caracteres (`mb_strlen`).
+- Precio: lista blanca de formato con expresión regular (hasta 4 enteros y 2 decimales, coma o punto), de 0,01 a 9999,99. Se convierte a céntimos con aritmética entera (parte entera × 100 + decimales), sin `float`.
+- Stock: `filter_var(FILTER_VALIDATE_INT)` con rango de 0 a 999.
+- Si algo falla: 422 y un mensaje por campo escapado con `e()`; no se guarda nada.
+- Pendiente: token CSRF (paso 5), se añadirá al terminar E4.
+
+**Captura de la respuesta 422:**
+
+![Respuesta 422 de solucion/alta_producto.php](captura/E3b_422.png)
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| nombre vacío, precio -5, stock 99999 | 422 con tres mensajes (nombre, precio y stock); no se guarda nada |
+| Webcam, `19,90`, 4 | 200 «Producto creado»; `precio_cent` 1990 |
+| Cable, `5.5`, 0 | 200 «Producto creado»; `precio_cent` 550 |
+
+**Commit:** `E3b-Validar el alta de productos en el servidor`
