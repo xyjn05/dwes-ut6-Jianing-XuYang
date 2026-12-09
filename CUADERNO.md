@@ -45,3 +45,48 @@ Con `prepare` la consulta viaja a MySQL con el hueco `?` vacío y el dato se env
 
 
 **Commit:** `E1-Rompe y arregla el login`
+
+## E1b-Inyección SQL en el buscador de productos
+
+### Ataque (en inicial/)
+
+    curl.exe -G --data-urlencode "q=x' UNION SELECT CONCAT(email, ' · ', hash), 0 FROM usuarios -- -" http://localhost/ut6/inicial/buscar.php
+
+**Resultado antes:** en la lista de productos aparecen los emails y hashes de todos los usuarios:
+
+- ana@centro.es · d1659f8a4945d81e506e5fee09867042
+- luis@centro.es · 148b7eba57bfc10168718d897a686b41
+- admin@centro.es · e66055e8e308770492a44bf16e875127
+
+### Consulta SQL completa que llega a MySQL
+
+    SELECT nombre, precio_cent FROM productos WHERE nombre LIKE '%x' UNION SELECT CONCAT(email, ' · ', hash), 0 FROM usuarios -- -%'
+
+- `x'` cierra el texto del LIKE.
+- El UNION SELECT tiene 2 columnas, igual que la consulta original, así que es válido.
+- `-- -` comenta el `%'` sobrante.
+
+### Por qué hace falta el espacio después de `--`
+
+En MySQL, `--` solo es un comentario si va seguido de un espacio o carácter de control. Como el navegador o la URL pueden quitar el espacio final, se añade un guion detrás: `-- -`.
+
+### Corrección (solucion/buscar.php)
+
+- Consulta con `prepare` y un único `?`; el `%` se añade en PHP.
+- Se escapan `!`, `%` y `_` con `strtr` y la consulta lleva `ESCAPE '!'`, para que buscar «%» no devuelva todo el catálogo.
+- Texto limitado a 60 caracteres (`mb_substr`) y resultado a 50 filas (`LIMIT 50`).
+
+### Por qué ya no funciona
+
+El texto viaja como dato, no como parte del SQL: MySQL ya ha compilado la consulta con un único hueco, así que la comilla, el UNION y los guiones son caracteres de texto que se buscan en `nombre`. No hay ningún producto que se llame así.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Ataque UNION | No hay resultados para «x' UNION SELECT CONCAT(email, ' · ', hash), 0 FROM usuarios »|
+| `ratón` | Ratón · 12 € |
+| `%` | No hay resultados para «%» |
+| `_` | No hay resultados para «_» |
+
+**Commit:** `E1b-Inyección SQL en el buscador de productos`
