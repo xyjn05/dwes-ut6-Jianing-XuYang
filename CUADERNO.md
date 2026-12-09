@@ -144,3 +144,29 @@ La comilla rompe la consulta porque el texto se concatena. El error además reve
 | Recargar con F5 | No se reenvía el formulario |
 
 **Commit:** `E2-Escapa la salida (XSS)`
+
+## E2b-XSS reflejado en el mensaje del buscador
+
+### Ataque (en inicial/)
+
+- `http://localhost/ut6/inicial/buscar.php?q=<script>alert(1)</script>` → salta la alerta «1».
+- `http://localhost/ut6/inicial/buscar.php?q="><img src=x onerror=alert(2)>` → salta la alerta «2»; el ataque sale del atributo `value`.
+
+### Corrección (solucion/buscar.php)
+
+`e()` aplicada a las tres salidas: el `value` del campo, el mensaje «No hay resultados para…» y el nombre del producto.
+
+### Por qué es peligroso un enlace así aunque el script no quede en la base de datos
+
+El atacante solo necesita que la víctima abra un enlace manipulado (correo, chat, otra web). El servidor refleja el script en la respuesta y el navegador lo ejecuta con los permisos del sitio: puede leer la página, hacer peticiones con la sesión de la víctima, modificar el contenido o redirigirla. No hace falta acceso a la base de datos: la víctima llega por su propio pie a la URL maliciosa.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| `?q=<script>alert(1)</script>` |  Se muestra como texto, no salta la alerta (No hay resultados para «<script>alert(1)</script>») |
+| `?q="><img src=x onerror=alert(2)>` | Se muestra como texto, no salta la alerta (No hay resultados para «"><img src=x onerror=alert(2)>») |
+| Código fuente | <input name="q" value="&lt;script&gt;alert(1)&lt;/script&gt;"> |
+| `?q=ratón` | Ratón · 12 € |
+
+**Commit:** `E2b-XSS reflejado en el mensaje del buscador`
