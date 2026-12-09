@@ -43,6 +43,14 @@ Grupo: 2º DAW
 
 Con `prepare` la consulta viaja a MySQL con el hueco `?` vacío y el dato se envía aparte. MySQL ya sabe qué es código antes de recibir el email, así que la comilla y los guiones son caracteres normales: busca un usuario cuyo email sea literalmente `ana@centro.es' -- -`, que no existe.
 
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| `ana@centro.es' -- -` + `x` | Credenciales incorrectas |
+| curl con `' OR '1'='1' -- -` | Credenciales incorrectas |
+| `ana@centro.es` + `Ana12345` | Bienvenido/a, ana@centro.es |
+
 
 **Commit:** `E1-Rompe y arregla el login`
 
@@ -90,3 +98,49 @@ El texto viaja como dato, no como parte del SQL: MySQL ya ha compilado la consul
 | `_` | No hay resultados para «_» |
 
 **Commit:** `E1b-Inyección SQL en el buscador de productos`
+
+## E2-Escapa la salida (XSS)
+
+### Ataque (en inicial/)
+
+**XSS almacenado**
+- Comentario publicado: `<script>alert(1)</script>`
+- Resultado: tras recargar (F5) salta la alerta «1» cada vez; el script está guardado en la base de datos y afecta a cualquiera que abra la página.
+
+- Comentario publicado: `<script>alert(document.cookie)</script>`
+- Resultado: aparece `PHPSESSID=769d277704b02840e12027d4345f1c28`, la cookie de sesión de Ana. Un atacante que la robe puede hacerse pasar por ella.
+- Ctrl+U: el `<script>` aparece tal cual dentro del `<article>`; el navegador no puede saber que era el texto de un comentario.
+
+**XSS reflejado (login.php)**
+- Email: `<b>hola</b>` con clave incorrecta.
+- Resultado: «hola» sale en negrita; lo que se escribe vuelve en la respuesta y el navegador lo interpreta como HTML.
+
+**Inyección SQL en el INSERT**
+- Comentario: `l'aula 10`
+- Resultado: error: Fatal error: Uncaught PDOException: SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'aula 10')' at line 1 in E:\xampp\htdocs\ut6\inicial\comentarios.php:6 Stack trace: #0 E:\xampp\htdocs\ut6\inicial\comentarios.php(6): PDO->exec('INSERT INTO com...') #1 {main} thrown in E:\xampp\htdocs\ut6\inicial\comentarios.php on line 6. 
+
+La comilla rompe la consulta porque el texto se concatena. El error además revela la ruta del servidor.
+
+### Corrección (solucion/)
+
+- `seguridad.php`: función `e()` con `htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`.
+- `comentarios.php`: `e()` en las dos salidas (email y texto); INSERT con sentencia preparada; validación de 1 a 500 caracteres (`mb_strlen`); patrón PRG con `header('Location: comentarios.php', true, 303)`.
+- `login.php`: el mensaje se imprime con `e($mensaje)`.
+- Regla: se guarda el texto tal cual y se escapa al imprimir, no al guardar.
+
+### Por qué ya no funciona
+
+`e()` convierte `<`, `>`, `&`, `"` y `'` en entidades HTML, así que el navegador muestra el texto en lugar de ejecutarlo. El INSERT preparado trata la comilla como un dato, no como SQL.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Comentario `<script>alert(1)</script>` | Se ve como texto, no salta la alerta |
+| Ctrl+U | Aparece `&lt;script&gt;` |
+| `l'aula 10` | Se guarda sin error |
+| Comentario vacío | No se guarda |
+| Comentario de 501 caracteres | No se guarda |
+| Recargar con F5 | No se reenvía el formulario |
+
+**Commit:** `E2-Escapa la salida (XSS)`

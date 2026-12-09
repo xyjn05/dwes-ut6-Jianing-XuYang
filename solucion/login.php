@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta charset="utf-8">
 <title>Login</title>
 <h1>Acceso</h1>
-<p><?= $mensaje ?></p>
+<p><?= e($mensaje) ?></p>
 <form method="post">
     <input name="email" placeholder="email"> <input name="clave" type="password" placeholder="clave">
     <button>Entrar</button>
