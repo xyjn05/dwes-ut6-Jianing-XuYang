@@ -289,3 +289,63 @@ Con la sesión de Ana abierta en Firefox, se abre `ataque_email.html`: un formul
 | Email ya usado | 422 |
 
 **Commit:** `E4b-Token CSRF en «cambiar email»`
+
+## E5-Orden de listados y descargas sin travesía de rutas
+
+### Ataque (en inicial/)
+
+| Ataque | Resultado antes |
+|---|---|
+| `listado.php?orden=xyz` | Error de MySQL (`Unknown column 'xyz' in 'order clause'`): lo escrito en la dirección llega tal cual al SQL |
+| `listado.php?orden=IF((SELECT SUBSTRING(hash,1,1) FROM usuarios WHERE id=1)='d', nombre, precio_cent)` | Ordenado por nombre → la respuesta es «sí», el hash de Ana empieza por `d` |
+| Lo mismo con `'a'` | Ordenado por precio → «no» |
+| `listado.php?orden=(SELECT hash FROM usuarios LIMIT 1)` | Devuelve el listado sin protestar |
+| `descarga.php?f=../data/secreto.txt` | «FICHERO QUE NUNCA DEBERÍA DESCARGARSE» |
+| `descarga.php?f=factura-2.txt` sin sesión | «Factura 2 · Luis · 120,00 €» |
+
+**Qué demuestra:** con la inyección ciega un atacante averigua el hash letra a letra sin ver ningún dato. Los `../` significan «sube una carpeta»: el programa sale de `facturas/` y lee otros ficheros, y además no comprueba ni sesión ni propietario.
+
+**¿Se arregla `listado.php` con `prepare` y `?`?** No: los `?` solo sirven para valores, nunca para nombres de columna ni para ASC/DESC. Para eso, lista blanca.
+
+### Corrección (solucion/listado.php)
+
+- Lista blanca de columnas: `const COLUMNAS = ['nombre', 'precio_cent', 'stock']`, con `in_array(..., true)`; si no está, se usa `nombre`.
+- Sentido solo `ASC` o `DESC`.
+- `limite` validado entre 1 y 100 con `filter_var` y pasado como `?` (es un valor).
+
+### Por qué ya no funciona
+
+Un `?` solo sustituye valores, no nombres de columna ni ASC/DESC. Por eso el orden se compara con una lista blanca y solo se concatenan valores fijos que escribimos nosotros.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| `?orden=xyz` | Listado normal ordenado por nombre, sin error |
+| Inyección ciega `IF(...)` | Listado ordenado por nombre (se ignora) |
+| `?orden=(SELECT hash FROM usuarios LIMIT 1)` | Listado ordenado por nombre |
+| `?orden=precio_cent&dir=desc&limite=2` | Los dos productos más caros |
+
+### Corrección (solucion/descarga.php)
+
+- Exige sesión (401 si no la hay; en E7 se cambiará por `requiere_login()`).
+- `basename()` elimina las carpetas del nombre; `realpath()` obtiene la ruta real y `str_starts_with()` comprueba que sigue dentro de `facturas/`.
+- Consulta preparada en la tabla `facturas` para comprobar que el fichero pertenece al usuario (o que es admin).
+- Cualquier rechazo responde 404 para no confirmar que el fichero existe.
+
+### Por qué ya no funciona
+
+`basename` quita los `../`, y aunque algo se colara, `realpath` + `str_starts_with` impiden salir de `facturas/`. Además la propiedad se comprueba en la base de datos, no solo la sesión.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Sin sesión, `f=factura-1.txt` | 401 «Inicia sesión» |
+| Ana, `f=../data/secreto.txt` | 404 |
+| Ana, `f=factura-2.txt` (de Luis) | 404 |
+| Ana, `f=factura-1.txt` (suya) | Se muestra la factura |
+
+**¿Por qué 404 y no 403?** Para no confirmar a un atacante que el fichero existe.
+
+**Commit:** `E5-Orden de listados y descargas sin travesía de rutas`
