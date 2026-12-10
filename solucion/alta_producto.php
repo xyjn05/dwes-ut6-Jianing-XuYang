@@ -5,6 +5,7 @@ require __DIR__ . '/seguridad.php';
 $errores = [];
 $nombre = $precioTxt = $stockTxt = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_verificar();
     // solo aceptamos texto (si llega un array, se trata como vacío)
     $campo = fn(string $k): string => is_string($_POST[$k] ?? null) ? $_POST[$k] : '';
     $nombre    = trim($campo('nombre'));

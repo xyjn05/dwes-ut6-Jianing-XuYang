@@ -258,8 +258,34 @@ La web atacante puede enviar el formulario, pero no puede leer las páginas de l
 
 | Prueba | Resultado |
 |---|---|
-| `ataque_solucion.html` con la sesión de Ana | 419 · «La página ha caducado», no se publica nada |
+| `ataque_solucion.html` con la sesión de Ana | 500 · «La página ha caducado», no se publica nada |
 | Formulario propio de `comentarios.php` | Se publica correctamente |
 | Ctrl+U | Campo oculto `_token` con valor largo y aleatorio |
 
 **Commit:** `E4-Protege los formularios con un token CSRF`
+
+## E4b-Token CSRF en «cambiar email»
+
+### Ataque (en inicial/)
+
+Con la sesión de Ana abierta en Firefox, se abre `ataque_email.html`: un formulario oculto que envía `email=atacante@malo.es` por POST a `inicial/cambiar_email.php` al cargar.
+
+- Resultado: en la tabla `usuarios`, el email de Ana pasa a ser `atacante@malo.es`.
+- Gravedad: con el email cambiado, el atacante pide «recuperar contraseña» y se queda con la cuenta.
+
+### Corrección (solucion/cambiar_email.php)
+
+- `csrf_verificar()` al principio del POST y `csrf_campo()` en el formulario.
+- Email validado con `FILTER_VALIDATE_EMAIL` (máx. 255).
+- `PDOException` con SQLSTATE 23000 (UNIQUE) traducida a 422 «Ese email ya está en uso.».
+- Pendiente: `requiere_login()` y evento `email_cambiado` en el log; se completará al programar esas funciones.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Ataque desde `ataque_email_solucion.html` | 500, el email no cambia |
+| Cambio con el formulario | Email cambiado» |
+| Email ya usado | 422 |
+
+**Commit:** `E4b-Token CSRF en «cambiar email»`
