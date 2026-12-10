@@ -5,7 +5,8 @@ declare(strict_types=1);
 error_reporting(E_ALL);
 ini_set('display_errors', '1');           // ❌ en producción: Off (UT6 4.3)
 
-function pdo(): PDO {
+function pdo(): PDO
+{
     static $pdo = null;
     if ($pdo === null) {
         // ❌ credenciales "a fuego" en el código y usuario root sin contraseña (UT6 4.4, ejercicio E9)
@@ -18,6 +19,29 @@ function pdo(): PDO {
 }
 session_start();                          // ❌ sin HttpOnly/SameSite/strict_mode (UT6 3.2)
 
-function e(?string $texto): string {
+function e(?string $texto): string
+{
     return htmlspecialchars($texto ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function csrf_token(): string
+{                 // genera el token una vez por sesión
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_campo(): string
+{                 // el campo oculto para el formulario
+    return '<input type="hidden" name="_token" value="' . e(csrf_token()) . '">';
+}
+
+function csrf_verificar(): void
+{               // el «portero»: si no coincide, 419 y fin
+    $enviado = $_POST['_token'] ?? '';
+    if (!is_string($enviado) || !hash_equals(csrf_token(), $enviado)) {
+        http_response_code(419);
+        exit('La página ha caducado (token CSRF no válido). Recarga e inténtalo de nuevo.');
+    }
 }

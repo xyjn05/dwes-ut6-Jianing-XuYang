@@ -234,3 +234,32 @@ La validación se hace en el servidor y solo acepta lo declarado en la lista bla
 | Cable, `5.5`, 0 | 200 «Producto creado»; `precio_cent` 550 |
 
 **Commit:** `E3b-Validar el alta de productos en el servidor`
+
+## E4-Protege los formularios con un token CSRF
+
+### Ataque (en inicial/)
+
+Con la sesión de Ana abierta en Firefox, se abre `ataque.html` con un formulario oculto que se envía solo al cargar (`onload`) con POST a `http://localhost/ut6/inicial/comentarios.php`.
+
+- Resultado: en `comentarios.php` aparece un comentario «de Ana» («Este comentario lo ha publicado una web ajena (CSRF)») que ella no ha escrito.
+- Por qué funciona: el navegador adjunta automáticamente la cookie de sesión a cualquier petición hacia `localhost`, venga de la página que venga. El servidor no puede distinguir la petición legítima de la falsificada. Si fuera «cambiar email» o «transferir dinero», el daño sería mucho mayor.
+
+### Corrección (solucion/)
+
+- `seguridad.php`: `csrf_token()`, `csrf_campo()` y `csrf_verificar()`.
+- `comentarios.php`, `login.php` y `registro.php`: `csrf_verificar()` al principio del tratamiento del POST y `csrf_campo()` en el formulario.
+- Un GET nunca modifica datos, por eso no necesita token.
+
+### Por qué ya no funciona
+
+La web atacante puede enviar el formulario, pero no puede leer las páginas de la aplicación, así que no conoce el token de la sesión de Ana. El servidor compara el token enviado con el de la sesión y responde 419.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| `ataque_solucion.html` con la sesión de Ana | 419 · «La página ha caducado», no se publica nada |
+| Formulario propio de `comentarios.php` | Se publica correctamente |
+| Ctrl+U | Campo oculto `_token` con valor largo y aleatorio |
+
+**Commit:** `E4-Protege los formularios con un token CSRF`

@@ -4,6 +4,7 @@ require __DIR__ . '/seguridad.php';
 const ROLES_PERMITIDOS = ['alumno', 'profesor'];   // lista blanca: lo que se acepta
 $errores = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  csrf_verificar();
   $email = filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL);   // el email o false
   $clave = (string) ($_POST['clave'] ?? '');
   $rol   = $_POST['rol'] ?? '';
@@ -27,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta charset="utf-8">
 <title>Registro</title>
 <?php foreach ($errores as $err): ?><p role="alert"><?= e($err) ?></p><?php endforeach; ?>
-<form method="post">
+<form method="post"><?= csrf_campo() ?>
   <input name="email" type="email" required>
   <input name="clave" type="password" required minlength="8">
   <select name="rol">

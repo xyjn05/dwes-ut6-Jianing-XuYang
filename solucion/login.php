@@ -3,6 +3,7 @@ require __DIR__ . '/seguridad.php';
 // ❌ E1: inyección SQL por concatenación + contraseñas en MD5
 $mensaje = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_verificar();
     $email = $_POST['email'] ?? '';
     $clave = $_POST['clave'] ?? '';
     $st = pdo()->prepare('SELECT * FROM usuarios WHERE email = ?'); // ? = hueco para un DATO
@@ -25,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <title>Login</title>
 <h1>Acceso</h1>
 <p><?= e($mensaje) ?></p>
-<form method="post">
+<form method="post"><?= csrf_campo() ?>
     <input name="email" placeholder="email"> <input name="clave" type="password" placeholder="clave">
     <button>Entrar</button>
 </form>
