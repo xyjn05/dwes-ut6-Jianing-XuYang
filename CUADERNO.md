@@ -219,7 +219,6 @@ La validación se hace en el servidor y solo acepta lo declarado en la lista bla
 - Precio: lista blanca de formato con expresión regular (hasta 4 enteros y 2 decimales, coma o punto), de 0,01 a 9999,99. Se convierte a céntimos con aritmética entera (parte entera × 100 + decimales), sin `float`.
 - Stock: `filter_var(FILTER_VALIDATE_INT)` con rango de 0 a 999.
 - Si algo falla: 422 y un mensaje por campo escapado con `e()`; no se guarda nada.
-- Pendiente: token CSRF (paso 5), se añadirá al terminar E4.
 
 **Captura de la respuesta 422:**
 
@@ -278,7 +277,6 @@ Con la sesión de Ana abierta en Firefox, se abre `ataque_email.html`: un formul
 - `csrf_verificar()` al principio del POST y `csrf_campo()` en el formulario.
 - Email validado con `FILTER_VALIDATE_EMAIL` (máx. 255).
 - `PDOException` con SQLSTATE 23000 (UNIQUE) traducida a 422 «Ese email ya está en uso.».
-- Pendiente: `requiere_login()` y evento `email_cambiado` en el log; se completará al programar esas funciones.
 
 ### Resultado después (en solucion/)
 
@@ -371,3 +369,41 @@ Un `?` solo sustituye valores, no nombres de columna ni ASC/DESC. Por eso el ord
 Un `?` no sirve para nombres de columna, por eso el orden va contra una lista blanca. En la descarga, `realpath` y `str_starts_with` impiden salir de la carpeta permitida.
 
 **Commit:** `E5b-Orden de usuarios y descarga de adjuntos`
+
+## E6-Que no desaparezca el dinero
+
+### Transferencia que pierde dinero (en inicial/)
+
+    curl.exe -X POST -d origen=1 -d destino=2 -d importe=1000 -d simular_fallo=1 http://localhost/ut6/inicial/transferencia.php
+
+| | Antes | Después |
+|---|---|---|
+| Ana (cuenta 1) | 10000 | 9000 |
+| Luis (cuenta 2) | 5000 | 5000 |
+| Total | 15000 | 14000 |
+
+**¿Dónde están los 10 €?** Han desaparecido: el primer UPDATE resta a Ana y el fallo simulado corta la ejecución antes del segundo UPDATE, que sumaba a Luis. Son dos operaciones independientes, sin atomicidad.
+
+### Corrección (solucion/transferencia.php)
+
+- `beginTransaction()` … `commit()`; en el `catch`, `rollBack()` si `inTransaction()`, `error_log` y 500 con mensaje genérico.
+- UPDATE condicional `AND saldo_cent >= ?` y comprobación de `rowCount()`: sin saldo, `rollBack()` y 409.
+- El movimiento se registra en `movimientos` dentro de la misma transacción.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| `simular_fallo=1` | 500 «No se ha movido dinero»; Ana 10000, Luis 5000 |
+| Transferencia normal de 1000 | «Transferencia hecha»; Ana 9000, Luis 6000; una fila nueva en `movimientos` |
+| Origen 2, importe 20000 | 409 «Saldo insuficiente» |
+
+- Entrada protegida: sesión obligatoria (401), solo POST (405), `csrf_verificar()` (419), importe ≥ 1 (422) y comprobación dentro de la transacción de que la cuenta de origen pertenece al usuario (`titular`), antes de restar (403).
+
+| Prueba | Resultado |
+|---|---|
+| POST sin sesión | 401 |
+| GET sin sesión | 401 |
+| Ana con sesión, sin token | 500 |
+
+**Commit:** `E6-Que no desaparezca el dinero`
