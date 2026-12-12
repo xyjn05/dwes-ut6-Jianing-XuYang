@@ -536,3 +536,35 @@ La transacción hace que las tres escrituras se confirmen juntas o ninguna. El U
 | admin en `usuarios.php` / `factura-2.txt` | Permitido (rol leído de la BD) |
 
 **Commit:** `E7-Contraseñas con Argon2id y sesión segura`
+
+## E7b-Cambiar la contraseña de forma segura
+
+### Ataque (en inicial/)
+
+    curl.exe -i -X POST -b "PHPSESSID=..." -d actual=Luis12345 -d nueva=a http://localhost/ut6/inicial/cambiar_clave.php
+
+- Resultado: «Clave cambiada»; la página acepta una clave de 1 carácter.
+- Hash de Luis antes: `148b7eba57bfc10168718d897a686b41` (32 hex, MD5).
+- Hash de Luis después: `86f7e437faa5a7fce15d1ddcb9eaeaea377667b8` (40 hex, SHA-1 de «a»).
+- Problemas: compara con MD5, guarda con SHA-1 (rápido y sin sal), no exige longitud y no regenera la sesión.
+
+### Corrección (solucion/cambiar_clave.php)
+
+- Sesión obligatoria con `requiere_login()` (401).
+- Clave actual: acepta MD5 heredado (32 hex, `hash_equals`) o moderno (`password_verify`). Si no coincide: 403.
+- Clave nueva de menos de 12 caracteres: 422.
+- La nueva se guarda con `password_hash($nueva, PASSWORD_ARGON2ID)`.
+- `session_regenerate_id(true)` tras el cambio: la sesión anterior deja de ser válida.
+- Pendiente (E9): registrar `clave_cambiada` y `cambio_clave_fallido` con `registrar_evento()`.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Clave nueva «corta» | 422 |
+| Clave actual incorrecta | 403 |
+| Cambio correcto | 200 · hash antes: SHA-1/MD5 · hash después: `$argon2id$v=19$...` |
+| Repetir con el PHPSESSID antiguo | 401 (sesión invalidada) |
+| Login con la clave nueva | Entra |
+
+**Commit:** `E7b-Cambiar la contraseña de forma segura`
