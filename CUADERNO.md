@@ -349,3 +349,25 @@ Un `?` solo sustituye valores, no nombres de columna ni ASC/DESC. Por eso el ord
 **¿Por qué 404 y no 403?** Para no confirmar a un atacante que el fichero existe.
 
 **Commit:** `E5-Orden de listados y descargas sin travesía de rutas`
+
+## E5b-Orden de usuarios y descarga de adjuntos
+
+| Ataque | Respuesta antes (inicial/) | Respuesta después (solucion/) |
+|---|---|---|
+| `usuarios.php?orden=(SELECT hash FROM usuarios LIMIT 1)` | Listado JSON sin error: la subconsulta se acepta como criterio de orden | Ordena por email (valor fuera de la lista blanca se ignora) |
+| `usuarios.php` como Luis (alumno) | Veía el listado completo | 403 «No autorizado» |
+| `usuarios.php` sin sesión | accesible | 401 «Inicia sesión» |
+| `adjunto.php?f=../data/secreto.txt` | «FICHERO QUE NUNCA DEBERÍA DESCARGARSE» | 404 «No encontrado» |
+| `adjunto.php?f=noexiste.txt` | Sin control | 404 |
+| `adjunto.php?f=normas-aula.txt` | Se mostraba | Se descarga |
+
+### Corrección
+
+- `usuarios.php`: lista blanca `['email', 'rol']`, sentido solo ASC o DESC y acceso solo para administradores (403). Por ahora el rol se lee de `$_SESSION`.
+- `adjunto.php`: sesión obligatoria, `basename`, `realpath` (se comprueba `false` antes de usarlo) y `str_starts_with` contra la base que termina en `DIRECTORY_SEPARATOR` (así `adjuntos-privados/` no pasa por `adjuntos/`). Cualquier fallo responde 404. Se envía `Content-Disposition: attachment`.
+
+### Por qué ya no funciona
+
+Un `?` no sirve para nombres de columna, por eso el orden va contra una lista blanca. En la descarga, `realpath` y `str_starts_with` impiden salir de la carpeta permitida.
+
+**Commit:** `E5b-Orden de usuarios y descarga de adjuntos`
