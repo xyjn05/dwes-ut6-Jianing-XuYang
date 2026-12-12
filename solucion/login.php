@@ -9,15 +9,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = pdo()->prepare('SELECT * FROM usuarios WHERE email = ?'); // ? = hueco para un DATO
     $st->execute([$email]);                                          // el dato viaja aparte
     $usuario = $st->fetch();
-    if ($usuario && md5($clave) !== $usuario['hash']) {              // de momento MD5; en E7 se cambia
-        $usuario = false;
-    }
+
+    $valida = false;
     if ($usuario) {
+        if (preg_match('/^[a-f0-9]{32}$/', $usuario['hash'])) {      // hash antiguo en MD5
+            $valida = hash_equals($usuario['hash'], md5($clave));
+            if ($valida) {                                           // se vuelve a guardar en Argon2id
+                pdo()->prepare('UPDATE usuarios SET hash = ? WHERE id = ?')
+                    ->execute([password_hash($clave, PASSWORD_ARGON2ID), $usuario['id']]);
+            }
+        } else {
+            $valida = password_verify($clave, $usuario['hash']);
+            if ($valida && password_needs_rehash($usuario['hash'], PASSWORD_ARGON2ID)) {
+                pdo()->prepare('UPDATE usuarios SET hash = ? WHERE id = ?')
+                    ->execute([password_hash($clave, PASSWORD_ARGON2ID), $usuario['id']]);
+            }
+        }
+    }
+
+    if ($valida) {
+        session_regenerate_id(true);                      // evita la fijación de sesión
         $_SESSION['usuario_id'] = $usuario['id'];
-        $_SESSION['rol'] = $usuario['rol'];          // ❌ rol cacheado en sesión
         $mensaje = 'Bienvenido/a, ' . $usuario['email'];
     } else {
-        $mensaje = 'Credenciales incorrectas';  // ❌ XSS reflejado + enumeración
+        $mensaje = 'Credenciales incorrectas';
     }
 }
 ?>

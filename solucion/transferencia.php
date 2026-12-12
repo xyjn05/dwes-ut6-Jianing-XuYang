@@ -1,10 +1,7 @@
 <?php
 require __DIR__ . '/seguridad.php';
 // ❌ E6: dos UPDATE sin transacción. Si el segundo falla, el dinero "desaparece".
-if (!isset($_SESSION['usuario_id'])) {
-    http_response_code(401);
-    exit('Inicia sesión');
-}   // en E7: requiere_login()
+$u = requiere_login();
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     exit;
@@ -17,12 +14,12 @@ $importe = (int) ($_POST['importe'] ?? 0);   // en céntimos
 $pdo = pdo();
 try {
     $pdo->beginTransaction();
-    
+
     // la cuenta de origen debe ser del usuario (si no, 403)
     $tit = $pdo->prepare('SELECT titular FROM cuentas WHERE id = ?');
     $tit->execute([$origen]);
     $titular = $tit->fetchColumn();
-    if ($titular === false || (int) $titular !== (int) $_SESSION['usuario_id']) {
+    if ($titular === false || (int) $titular !== (int) $u['id']) {
         $pdo->rollBack();
         http_response_code(403);
         exit('No autorizado');

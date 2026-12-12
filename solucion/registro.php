@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if (!$errores) {
     try {
       pdo()->prepare('INSERT INTO usuarios (email, hash, rol) VALUES (?, ?, ?)')
-        ->execute([$email, md5($clave), $rol]);   // en E7: password_hash
+        ->execute([$email, password_hash($clave, PASSWORD_ARGON2ID), $rol]);
       exit('Usuario creado');
     } catch (PDOException $ex) {
       if ($ex->getCode() !== '23000') throw $ex;     // 23000 = viola UNIQUE

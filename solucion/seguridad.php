@@ -17,7 +17,19 @@ function pdo(): PDO
     }
     return $pdo;
 }
-session_start();                          // ❌ sin HttpOnly/SameSite/strict_mode (UT6 3.2)
+
+function iniciar_sesion(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    session_start([
+        'cookie_httponly' => true,                                   // JavaScript no puede leerla
+        'cookie_secure'   => ($_SERVER['HTTPS'] ?? '') === 'on',     // solo por HTTPS cuando lo haya
+        'cookie_samesite' => 'Lax',                                  // no viaja en POST desde otra web
+        'use_strict_mode' => true,
+    ]);
+}
+
+iniciar_sesion();
 
 function e(?string $texto): string
 {
@@ -44,4 +56,23 @@ function csrf_verificar(): void
         http_response_code(419);
         exit('La página ha caducado (token CSRF no válido). Recarga e inténtalo de nuevo.');
     }
+}
+
+function usuario_actual(): ?array
+{
+    $id = $_SESSION['usuario_id'] ?? null;
+    if ($id === null) return null;
+    $st = pdo()->prepare('SELECT id, email, rol FROM usuarios WHERE id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+}
+
+function requiere_login(): array
+{
+    $u = usuario_actual();
+    if ($u === null) {
+        http_response_code(401);
+        exit('Inicia sesión');
+    }
+    return $u;
 }

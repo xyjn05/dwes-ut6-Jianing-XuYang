@@ -2,10 +2,7 @@
 require __DIR__ . '/seguridad.php';
 // ESPEJO E4b: cambiar el email de la cuenta.
 // ❌ Sin token CSRF: una web ajena puede cambiar el email de la víctima (y luego pedir «recuperar clave»).
-if (!isset($_SESSION['usuario_id'])) {
-    http_response_code(401);
-    exit('Inicia sesión');
-}
+$u = requiere_login();
 
 $errores = [];
 
@@ -17,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             pdo()->prepare('UPDATE usuarios SET email = ? WHERE id = ?')
-                ->execute([$email, $_SESSION['usuario_id']]);
+                ->execute([$email, $u['id']]);
             // en E9: registrar_evento('info', 'email_cambiado', ['usuario' => $_SESSION['usuario_id']]);
             exit('Email cambiado');
         } catch (PDOException $ex) {

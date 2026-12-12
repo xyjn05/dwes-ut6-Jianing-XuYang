@@ -437,3 +437,102 @@ Stock final del Ratón: 0. Una compra correcta y dos rechazadas.
 
 
 **Commit:** `E6-Que no desaparezca el dinero`
+
+## E6b-Pedido con transacción y control de stock
+
+### Ataque (en inicial/)
+
+| Prueba | Respuesta | stock Ratón | pedidos | lineas_pedido |
+|---|---|---|---|---|
+| Estado inicial | — | 1 | 0 | 0 |
+| 5 ratones | Fatal error: `chk_productos_stock` failed (revela la ruta del servidor) | 1 | 1 | 0 |
+| (reimportar 02) | | | | |
+| `simular_fallo=1`, 1 ratón | Fatal error: «Fallo simulado a mitad del pedido» | 0 | 1 | 0 |
+
+**Incoherencias:**
+- En las dos pruebas queda un pedido sin ninguna línea.
+- Con el fallo simulado, el stock se descuenta (1 → 0) pero no hay línea de pedido: el stock baja sin pedido completo.
+- El código no comprueba el stock: solo la restricción CHECK de la base de datos evita el stock negativo, y el usuario ve un error fatal con detalles internos.
+
+### Corrección (solucion/pedido.php)
+
+- Solo POST (405) y `csrf_verificar()` (419); sesión obligatoria (401; en E7 pasará a `requiere_login()`).
+- Validación: `producto_id` ≥ 1 y `cantidad` de 1 a 20 con `filter_var`; si falla, 422.
+- Las tres escrituras van en `beginTransaction()` … `commit()`.
+- Primero el UPDATE condicional `stock = stock - ? WHERE id = ? AND stock >= ?` y se comprueba `rowCount()`; si no es 1, `rollBack()` y 409. Después los INSERT.
+- En el `catch`: `rollBack()` si `inTransaction()`, `error_log` y 500 con un mensaje que tranquiliza al usuario.
+
+### Por qué ya no falla
+
+La transacción hace que las tres escrituras se confirmen juntas o ninguna. El UPDATE condicional comprueba y descuenta el stock en una sola sentencia, así que no hay stock negativo ni condiciones de carrera, y el error de la BD ya no llega al usuario.
+
+### Resultado después (en solucion/)
+
+| Prueba | Respuesta | stock Ratón | pedidos | lineas_pedido |
+|---|---|---|---|---|
+| 5 ratones | 409 · Sin existencias suficientes | 1 | 0 | 0 |
+| `simular_fallo=1` | 500 · No se pudo completar el pedido | 1 | 0 | 0 |
+| Pedido correcto (1 ratón) | 200 · Pedido creado | 0 | 1 | 1 |
+| Sin token | 500 | 1 | 0 | 0 |
+
+**Commit:** `E6b-Pedido con transacción y control de stock`
+
+## E7-Contraseñas con Argon2id y sesión segura
+
+### Ataque (en inicial/)
+
+- Todos los hashes de `usuarios` son MD5 (32 caracteres hexadecimales). El hash de Ana `d1659f8a4945d81e506e5fee09867042` se descifra en segundos en una web de «MD5 decrypt» y da `Ana12345`.
+- MD5 es rápido y no lleva sal: hay tablas enormes con millones de claves ya calculadas. Un hash de contraseñas debe ser lento a propósito y llevar sal.
+
+- Resultado: en una web de «MD5 decrypt» el hash `d1659f8a4945d81e506e5fee09867042` da `Ana12345` en segundos.
+- Un hash de contraseñas necesita dos cosas: ser lento a propósito (miles de veces más caro de probar) y llevar sal (valor aleatorio distinto por usuario). `password_hash()` con Argon2id hace las dos.
+
+### Corrección: solucion/registro.php
+
+- Las claves nuevas se guardan con `password_hash($clave, PASSWORD_ARGON2ID)`: genera la sal sola y devuelve una cadena con algoritmo, parámetros y sal (columna `VARCHAR(255)`).
+- Comprobado: el hash de un usuario nuevo empieza por `$argon2id$v=19$`.
+
+### Corrección: solucion/login.php
+
+- Si el hash guardado es MD5 (32 hex): se compara con `hash_equals(md5($clave))` y, si coincide, se vuelve a guardar con `password_hash(..., PASSWORD_ARGON2ID)`.
+- Si no: `password_verify()` y `password_needs_rehash()`.
+- Los usuarios con MD5 se migran solos la próxima vez que entran. Los hashes se comparan con `password_verify`, nunca entre sí, porque la sal es distinta cada vez.
+
+### Resultado: solucion/login.php
+
+| Prueba | Resultado |
+|---|---|
+| Ana / `Ana12345` con hash MD5 | Entra; su hash pasa a empezar por `$argon2id$v=19$` |
+| Segundo login de Ana | Entra (se valida con `password_verify`) |
+| Clave incorrecta / email inexistente | «Credenciales incorrectas» |
+
+### Corrección: sesión segura (solucion/seguridad.php)
+
+- `iniciar_sesion()` sustituye al `session_start()` suelto: `cookie_httponly`, `cookie_secure` (solo si hay HTTPS), `cookie_samesite = Lax` y `use_strict_mode`.
+- Comprobado en DevTools: la cookie `PHPSESSID` tiene HttpOnly y SameSite=Lax; `document.cookie` ya no la muestra.
+- Nota: las cookies antiguas conservan sus atributos; hay que borrarlas y volver a iniciar sesión.
+
+### Corrección: regeneración del id de sesión
+
+- En `solucion/login.php`, tras un login correcto: `session_regenerate_id(true)`. El id anterior se destruye, así se evita la fijación de sesión.
+- Comprobado: el valor de `PHPSESSID` cambia al iniciar sesión y la aplicación sigue funcionando (el token CSRF se conserva en la sesión).
+
+### Corrección: usuario_actual() y requiere_login()
+
+- `usuario_actual()` lee `id`, `email` y `rol` de la base de datos en cada petición; en la sesión solo se guarda `usuario_id`.
+- `requiere_login()` devuelve el usuario o responde 401.
+- Sustituidas las comprobaciones `isset($_SESSION['usuario_id'])` y `$_SESSION['rol']` en `descarga.php`, `usuarios.php`, `adjunto.php`, `transferencia.php`, `pedido.php`, `cambiar_email.php` y `comentarios.php`. Se eliminó `$_SESSION['rol']` de `login.php`.
+- Ventaja: una bajada de permisos surte efecto al momento, no cuando caduque la sesión.
+
+### Resultado final E7 (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Hash de Ana tras entrar | Empieza por `$argon2id$v=19$` |
+| Ana sigue entrando con `Ana12345` | Sí |
+| Cookie `PHPSESSID` | HttpOnly, SameSite=Lax |
+| `PHPSESSID` antes/después del login | Cambia (`session_regenerate_id(true)`) |
+| Ana en `usuarios.php` | 403 |
+| admin en `usuarios.php` / `factura-2.txt` | Permitido (rol leído de la BD) |
+
+**Commit:** `E7-Contraseñas con Argon2id y sesión segura`

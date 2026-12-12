@@ -3,10 +3,7 @@ require __DIR__ . '/seguridad.php';
 // ESPEJO E6b: crear un pedido de una línea.
 // ❌ Tres escrituras sin transacción y sin comprobar el stock: si algo falla a mitad, queda un pedido sin línea
 //    o el stock baja sin pedido; y el stock puede quedar negativo.
-if (!isset($_SESSION['usuario_id'])) {
-    http_response_code(401);
-    exit('Inicia sesión');
-}   // en E7: requiere_login()
+$u = requiere_login();
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     exit;
@@ -36,7 +33,7 @@ try {
         exit('Sin existencias suficientes');
     }
 
-    $pdo->prepare('INSERT INTO pedidos (usuario_id) VALUES (?)')->execute([$_SESSION['usuario_id']]);
+    $pdo->prepare('INSERT INTO pedidos (usuario_id) VALUES (?)')->execute([$u['id']]);
     $pedido = (int) $pdo->lastInsertId();
 
     if (!empty($_POST['simular_fallo'])) {
