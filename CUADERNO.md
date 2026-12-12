@@ -406,4 +406,34 @@ Un `?` no sirve para nombres de columna, por eso el orden va contra una lista bl
 | GET sin sesión | 401 |
 | Ana con sesión, sin token | 500 |
 
+### Vender lo que no hay (comprar.php)
+
+#### Ataque (en inicial/)
+
+    E:\xampp\php\php.exe herramientas\carrera.php http://localhost/ut6/inicial/comprar.php 3 id=2
+
+- Resultado: 3 veces «Comprado»; el stock del Ratón (que era 1) queda en 0.
+- Causa (actualización perdida): `comprar.php` lee el stock con un SELECT, decide («hay 1, se puede») y escribe `stock - 1` con otro UPDATE. Entre leer y escribir, las otras peticiones también han leído «1» (el `usleep` simula el retraso que abre la ventana de carrera).
+
+#### Corrección (solucion/comprar.php)
+
+- UPDATE condicional atómico: `UPDATE productos SET stock = stock - 1 WHERE id = ? AND stock > 0`.
+- Se mira `rowCount()`: si es 0, 409 «Sin existencias».
+- Pendiente: login y CSRF no se han añadido para poder probar la carrera con `carrera.php`, como indica la guía.
+
+#### Por qué ya no funciona
+
+Una sola sentencia lee, comprueba y escribe. InnoDB bloquea la fila durante el UPDATE, así que las demás peticiones esperan y, cuando les toca, el stock ya es 0 y la condición `stock > 0` no se cumple.
+
+#### Resultado después (en solucion/)
+
+| Petición | Resultado |
+|---|---|
+| 1 | 409 · Sin existencias |
+| 2 | 409 · Sin existencias |
+| 3 | 200 · Comprado |
+
+Stock final del Ratón: 0. Una compra correcta y dos rechazadas.
+
+
 **Commit:** `E6-Que no desaparezca el dinero`
