@@ -697,3 +697,35 @@ Línea de E8b (Luis pidiendo `cuenta=1`):
     {"fecha":"2026-12-13T19:38:05+01:00","nivel":"warning","evento":"acceso_denegado","ip":"127.0.0.1","usuario":2,"recurso":"cuenta","id":1}
 
 **Commit:** `E9-Despliegue: cabeceras, secretos y registro de actividad`
+
+## E9b-Secretos y errores del formulario de contacto
+
+### Ataque (en inicial/)
+
+    curl.exe -i -X POST -d mensaje=x http://localhost/ut6/inicial/contacto.php
+
+- Resultado: `200 OK` con el cuerpo `Error: Fallo SMTP autenticando aula10@centro.es:Sup3rS3creta!`. La respuesta **contiene la clave SMTP**.
+- Problemas: usuario y clave SMTP escritos como constantes en el código; el detalle de la excepción se muestra al usuario; el error responde 200; sin cabeceras de seguridad (`X-Powered-By` visible); sin registro.
+
+### ¿Qué haría si la clave original ya estuviera subida a GitHub?
+
+1. **Cambiar (revocar) la clave inmediatamente** en el servicio SMTP y crear una nueva: borrar el fichero o reescribir el historial no basta, porque el secreto sigue en el historial y puede haber sido copiado o indexado.
+2. Guardar la nueva clave solo en `.env` (fuera del repositorio, con `.env` en `.gitignore`).
+3. Opcionalmente, limpiar el historial (`git filter-repo` o BFG) y hacer force-push, sabiendo que no sustituye al paso 1.
+4. Revisar los registros del proveedor SMTP por usos no autorizados y valorar si hay que notificar una brecha (RGPD, 72 horas a la AEPD).
+5. Añadir un escáner de secretos (por ejemplo, de GitHub) para detectarlo antes.
+
+### Corrección (solucion/contacto.php)
+
+- `SMTP_USUARIO` y `SMTP_CLAVE` salen del código y se leen de `.env` con `config()`; `.env.example` lleva los nombres con la clave vacía.
+- En el `catch`: al usuario, mensaje genérico con 500; al log, `registrar_evento('error', 'contacto_fallido', ...)` sin la clave.
+- Las cabeceras de seguridad se envían (`cabeceras_seguridad()`) y no hay `X-Powered-By`.
+
+| Prueba | Resultado |
+|---|---|
+| `mensaje=x` | 500 · mensaje genérico, sin la clave |
+| `seguridad.log` | Evento `contacto_fallido`, sin la clave |
+| `curl -I` | `Content-Security-Policy` presente, sin `X-Powered-By` |
+| `mensaje=hola mundo` | 200 · Mensaje enviado |
+
+**Commit:** `E9b-Secretos y errores del formulario de contacto`
