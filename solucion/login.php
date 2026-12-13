@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/seguridad.php';
-// ❌ E1: inyección SQL por concatenación + contraseñas en MD5
+const MAX_INTENTOS = 5;
+const BLOQUEO_SEG  = 300;   // 5 minutos
 $mensaje = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verificar();
@@ -9,6 +10,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = pdo()->prepare('SELECT * FROM usuarios WHERE email = ?'); // ? = hueco para un DATO
     $st->execute([$email]);                                          // el dato viaja aparte
     $usuario = $st->fetch();
+
+    if ($usuario && $usuario['bloqueado_hasta'] !== null && strtotime($usuario['bloqueado_hasta']) > time()) {
+        http_response_code(429);
+        exit('Demasiados intentos. Prueba de nuevo en unos minutos.');
+    }
 
     $valida = false;
     if ($usuario) {
@@ -28,10 +34,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($valida) {
+        pdo()->prepare('UPDATE usuarios SET intentos = 0, bloqueado_hasta = NULL WHERE id = ?')->execute([$usuario['id']]);
         session_regenerate_id(true);                      // evita la fijación de sesión
         $_SESSION['usuario_id'] = $usuario['id'];
         $mensaje = 'Bienvenido/a, ' . $usuario['email'];
     } else {
+        if ($usuario) {
+            $intentos = $usuario['intentos'] + 1;
+            $bloqueo  = $intentos >= MAX_INTENTOS ? date('Y-m-d H:i:s', time() + BLOQUEO_SEG) : null;
+            pdo()->prepare('UPDATE usuarios SET intentos = ?, bloqueado_hasta = ? WHERE id = ?')
+                ->execute([$bloqueo ? 0 : $intentos, $bloqueo, $usuario['id']]);
+        }
+        http_response_code(401);
         $mensaje = 'Credenciales incorrectas';
     }
 }

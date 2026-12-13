@@ -568,3 +568,53 @@ La transacción hace que las tres escrituras se confirmen juntas o ninguna. El U
 | Login con la clave nueva | Entra |
 
 **Commit:** `E7b-Cambiar la contraseña de forma segura`
+
+## E8-Autorización por objeto y límite de intentos
+
+### Ataque (en inicial/)
+
+**IDOR**
+- Con la sesión de Ana: `factura.php?id=1` → «Matrícula Ana»; cambiando a `?id=2` → sale la factura de Luis.
+- Cambiando a `?id=2` → 【填写: sale la factura de Luis】. `factura.php` solo comprueba que haya alguien conectado, no quién; cualquier usuario puede pedir cualquier id.
+
+**Fuerza bruta**
+- Fuerza bruta: 8 claves erróneas seguidas para `luis@centro.es`: nunca se bloquea. 
+Un programa puede probar miles de claves por minuto.
+
+### Corrección (solucion/factura.php)
+
+- `requiere_login()`: 401 si no hay sesión.
+- `id` validado con `filter_var` (entero ≥ 1) y consulta preparada.
+- No existe: 404. Existe pero no es del usuario y el usuario no es admin: 403. El rol sale de la base de datos (`usuario_actual()`), no de `$_SESSION`.
+- Pendiente (E9): `registrar_evento('warning', 'acceso_denegado', ...)`.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Ana, `?id=1` | Se ve su factura |
+| Ana, `?id=2` | 403 · No autorizado |
+| Ana, `?id=999` | 404 |
+| admin, `?id=1` y `?id=2` | Ve las dos |
+
+**Ocultar un botón no es seguridad:** la dirección se escribe a mano; la comprobación va siempre en el servidor.
+
+### Corrección: límite de intentos (solucion/login.php)
+
+- Constantes `MAX_INTENTOS = 5` y `BLOQUEO_SEG = 300`.
+- Si `bloqueado_hasta` es futuro: 429 «Demasiados intentos».
+- Cada fallo suma 1 a `intentos`; al quinto se fija `bloqueado_hasta` (5 minutos) y el contador vuelve a 0.
+- Un acierto pone `intentos = 0` y `bloqueado_hasta = NULL`.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Luis, 5 claves erróneas | 401 «Credenciales incorrectas» ×5; `intentos` sube y aparece `bloqueado_hasta` |
+| Sexto intento (incluso con `Luis12345`) | 429 «Demasiados intentos» |
+
+### Pregunta: ¿qué problema tiene bloquear solo por cuenta? ¿Cómo mejorarlo?
+
+Un atacante puede bloquear a propósito la cuenta de otra persona (denegación de servicio contra un usuario legítimo) solo enviando claves malas con su email. Mejora: combinar el límite por cuenta con un límite por IP (rate limiting), bloqueos progresivos, CAPTCHA tras varios fallos y doble factor de autenticación.
+
+**Commit:** `E8-Autorización por objeto y límite de intentos`
