@@ -618,3 +618,32 @@ Un programa puede probar miles de claves por minuto.
 Un atacante puede bloquear a propósito la cuenta de otra persona (denegación de servicio contra un usuario legítimo) solo enviando claves malas con su email. Mejora: combinar el límite por cuenta con un límite por IP (rate limiting), bloqueos progresivos, CAPTCHA tras varios fallos y doble factor de autenticación.
 
 **Commit:** `E8-Autorización por objeto y límite de intentos`
+
+## E8b-IDOR en los movimientos de una cuenta
+
+### Ataque (en inicial/)
+
+- Sesión de Luis: `movimientos.php?cuenta=1` → devuelve en JSON los movimientos de Ana (cuenta 1).
+- Causa: `movimientos.php` solo comprueba que haya sesión, no de quién es la cuenta; basta cambiar `?cuenta=`.
+
+### Corrección (solucion/movimientos.php)
+
+- `requiere_login()` (401 si no hay sesión).
+- `cuenta` validado como entero ≥ 1 con `filter_var`; si no es válido, 404.
+- Se consulta el titular de la cuenta **antes** de pedir los movimientos (no se filtra el resultado después). Si no es el usuario actual ni admin: 404.
+- Pendiente (E9): `registrar_evento('warning', 'acceso_denegado', ['recurso' => 'cuenta', 'id' => $c])`, sin datos personales.
+
+### Resultado después (en solucion/)
+
+| Prueba | Resultado |
+|---|---|
+| Luis, `cuenta=1` | 404 |
+| Luis, `cuenta=2` | Sus movimientos |
+| admin, `cuenta=1` | Movimientos de Ana |
+| Luis, `cuenta=abc` | 404 |
+
+### ¿Por qué aquí es mejor 404 que 403?
+
+Un 403 confirmaría al atacante que la cuenta existe pero no es suya, lo que le permite enumerar qué números de cuenta son válidos. Con 404, «no existe» y «no es tuya» son indistinguibles, así que no obtiene información. En `factura.php` se usó 403 porque así lo pide la guía; aquí se pide 404 para no revelar la existencia del recurso.
+
+**Commit:** `E8b-IDOR en los movimientos de una cuenta`
