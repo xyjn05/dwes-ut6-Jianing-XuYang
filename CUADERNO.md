@@ -647,3 +647,53 @@ Un atacante puede bloquear a propósito la cuenta de otra persona (denegación d
 Un 403 confirmaría al atacante que la cuenta existe pero no es suya, lo que le permite enumerar qué números de cuenta son válidos. Con 404, «no existe» y «no es tuya» son indistinguibles, así que no obtiene información. En `factura.php` se usó 403 porque así lo pide la guía; aquí se pide 404 para no revelar la existencia del recurso.
 
 **Commit:** `E8b-IDOR en los movimientos de una cuenta`
+
+## E9-Despliegue: cabeceras, secretos y registro de actividad
+
+### Observación (en inicial/)
+
+- `lib.php` tiene host, base de datos, usuario `root` y contraseña vacía escritos en el código. Si se sube a GitHub, cualquiera los ve; y `root` puede borrar todas las bases.
+- `listado.php?orden=xyz` muestra el error con la consulta y la ruta del servidor (`E:\xampp\htdocs\...`).
+- `curl -I inicial/listado.php`: `Server: Apache/2.4.65 ... PHP/8.4.27` y `X-Powered-By: PHP/8.4.27`; faltan `Content-Security-Policy`, `X-Content-Type-Options` y `Referrer-Policy`.
+
+| `APP_DEBUG=true` + error provocado | El navegador muestra el error con la ruta del servidor |
+| `APP_DEBUG=false` + mismo error | El navegador no muestra traza; el detalle queda en `data/php-error.log` |
+
+### Corrección: secretos y errores (solucion/)
+
+- `solucion/.env` con los datos de conexión (usuario `ut6_app`, nunca `root`) y `.env.example` sin la contraseña real; `.env` y `data/*.log` en `.gitignore`.
+- `solucion/.htaccess` impide servir ficheros ocultos: `http://localhost/ut6/solucion/.env` → 403.
+- `config()` lee `.env`; `pdo()` se conecta con esos valores y `ATTR_EMULATE_PREPARES => false`.
+- `display_errors` solo se activa si `APP_DEBUG=true`; los errores se registran en `data/php-error.log`.
+- Mínimo privilegio: `ut6_app` solo tiene SELECT, INSERT, UPDATE y DELETE sobre `ut6_seguridad`.
+
+| Prueba | Resultado |
+|---|---|
+| `git status` | `.env` no aparece; sí `.env.example` y `.gitignore` |
+| `solucion/.env` por URL | 403 Forbidden |
+| `APP_DEBUG=true` + error provocado | El navegador muestra el error con la ruta |
+| `APP_DEBUG=false` + mismo error | Sin traza en el navegador; detalle en `data/php-error.log` |
+
+### Corrección: cabeceras de seguridad
+
+- `cabeceras_seguridad()` en `seguridad.php`: `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `header_remove('X-Powered-By')`.
+
+| Prueba | Antes (inicial/) | Después (solucion/) |
+|---|---|---|
+| `curl -I listado.php` | `X-Powered-By: PHP/8.4.27`, sin cabeceras de seguridad | Sin `X-Powered-By`; aparecen las tres cabeceras |
+
+### Corrección: registro de actividad
+
+- `registrar_evento($nivel, $evento, $contexto)` escribe una línea JSON en `data/seguridad.log` con fecha, nivel, evento, IP y usuario. Elimina `clave`, `password` y `_token` del contexto: nunca se registran secretos.
+- `data/*.log` está en `.gitignore`.
+
+### Resultado: registro de actividad
+
+- `registrar_evento()` se usa en: `login_fallido`, `login_bloqueado`, `acceso_denegado` (factura y cuenta), `transferencia_realizada`, `email_cambiado`, `cambio_clave_fallido` y `clave_cambiada`.
+- `data/seguridad.log` contiene líneas JSON con fecha, nivel, evento, IP y usuario; no contiene contraseñas ni tokens (se comprobó buscando `Ana12345`, `Luis12345` y `Clave-larga`).
+
+Línea de E8b (Luis pidiendo `cuenta=1`):
+
+    {"fecha":"2026-12-13T19:38:05+01:00","nivel":"warning","evento":"acceso_denegado","ip":"127.0.0.1","usuario":2,"recurso":"cuenta","id":1}
+
+**Commit:** `E9-Despliegue: cabeceras, secretos y registro de actividad`

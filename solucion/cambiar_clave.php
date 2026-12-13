@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $correcta = password_verify($actual, $hash);
     }
     if (!$correcta) {
-        // en E9: registrar_evento('warning', 'cambio_clave_fallido');
+        registrar_evento('warning', 'cambio_clave_fallido');
         http_response_code(403);
         exit('La clave actual no es correcta');
     }
@@ -28,6 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     pdo()->prepare('UPDATE usuarios SET hash = ? WHERE id = ?')
         ->execute([password_hash($nueva, PASSWORD_ARGON2ID), $u['id']]);
     session_regenerate_id(true);
-    // en E9: registrar_evento('info', 'clave_cambiada');
+    registrar_evento('info', 'clave_cambiada');
     echo 'Clave cambiada';
 }

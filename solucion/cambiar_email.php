@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             pdo()->prepare('UPDATE usuarios SET email = ? WHERE id = ?')
                 ->execute([$email, $u['id']]);
-            // en E9: registrar_evento('info', 'email_cambiado', ['usuario' => $_SESSION['usuario_id']]);
+            registrar_evento('info', 'email_cambiado');
             exit('Email cambiado');
         } catch (PDOException $ex) {
             if ($ex->getCode() !== '23000') throw $ex;   // 23000 = email ya usado (UNIQUE)

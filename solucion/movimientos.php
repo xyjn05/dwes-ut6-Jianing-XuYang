@@ -10,7 +10,7 @@ $st = pdo()->prepare('SELECT titular FROM cuentas WHERE id = ?');
 $st->execute([$c]);
 $titular = $st->fetchColumn();
 if ($titular === false || ((int) $titular !== (int) $u['id'] && $u['rol'] !== 'admin')) {
-    // en E9: registrar_evento('warning', 'acceso_denegado', ['recurso' => 'cuenta', 'id' => $c]);
+    registrar_evento('warning', 'acceso_denegado', ['recurso' => 'cuenta', 'id' => $c]);
     http_response_code(404); exit('No encontrada');
 }
 

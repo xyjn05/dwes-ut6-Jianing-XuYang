@@ -39,6 +39,7 @@ try {
     $pdo->prepare('INSERT INTO movimientos (origen, destino, importe_cent, referencia) VALUES (?, ?, ?, ?)')
         ->execute([$origen, $destino, $importe, bin2hex(random_bytes(8))]);
     $pdo->commit();                          // se confirman las tres cosas juntas
+    registrar_evento('info', 'transferencia_realizada', ['origen' => $origen, 'destino' => $destino, 'importe_cent' => $importe]);
     echo 'Transferencia hecha';
 } catch (Throwable $ex) {
     if ($pdo->inTransaction()) {

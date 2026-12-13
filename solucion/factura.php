@@ -11,7 +11,7 @@ if (!$factura) {
     exit('No encontrada');
 }
 if ((int) $factura['usuario_id'] !== (int) $u['id'] && $u['rol'] !== 'admin') {   // ¿es suya?
-    // en E9: registrar_evento('warning', 'acceso_denegado', ['recurso' => 'factura', 'id' => $id]);
+    registrar_evento('warning', 'acceso_denegado', ['recurso' => 'factura', 'id' => $id]);
     http_response_code(403);
     exit('No autorizado');
 }

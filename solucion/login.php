@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $usuario = $st->fetch();
 
     if ($usuario && $usuario['bloqueado_hasta'] !== null && strtotime($usuario['bloqueado_hasta']) > time()) {
+        registrar_evento('warning', 'login_bloqueado', ['email' => $email]);
         http_response_code(429);
         exit('Demasiados intentos. Prueba de nuevo en unos minutos.');
     }
@@ -45,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             pdo()->prepare('UPDATE usuarios SET intentos = ?, bloqueado_hasta = ? WHERE id = ?')
                 ->execute([$bloqueo ? 0 : $intentos, $bloqueo, $usuario['id']]);
         }
+        registrar_evento('warning', 'login_fallido', ['email' => $email]);
         http_response_code(401);
         $mensaje = 'Credenciales incorrectas';
     }
